@@ -1,0 +1,1 @@
+20:w16:h w h*:n argsL{args1.I}{42}?Xn{;2D}M:g{:y:x0:c3{:i3{:j y i1-+h+h%w*x j1-+w+w%+g\.c+:c}T}Tc}:cnt{n{:k k w%k w/cnt g k.-:c c3=c2=g k.&|}M}:step{h{:r w{:q g r w*q+.35 46?}MB}M"\n"*}:show argsL{args0.I{;step:g}TshowV}{{1}{GshowVstep:gK"q"={Q}{}?80Z}W}?
