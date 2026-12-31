@@ -3,7 +3,7 @@
 > **Scope:** Analytical notes on Domus's computational paradigm and functional-programming (FP) capabilities, verified against `domus.py` and `domus_reference.py` at git commit `8f26ff4` (`8f26ff4f138485e3185d2bd0be78a9d16e09cbb7`).
 > **Companion references:** Full language specification in [`../LANGUAGE.md`](../LANGUAGE.md); syntax/expressivity discussion in [`Expressivity.md`](Expressivity.md); peer language comparison in [`PeerLanguages.md`](PeerLanguages.md).
 
-Every Domus code block in this document is runnable as written via `python3 domus.py -e '<code>'` (or `domus_reference.py -e`). Lines beginning with `# ->` are Domus comments recording the verified output on **both** interpreters. Expected-error examples are marked with their verified exception type.
+Every Domus code block in this document is runnable via `python3 domus.py -e '<code>'` (or `domus_reference.py -e`). Lines beginning with `# ->` are Domus comments recording the output produced by **both** interpreters. Expected-error examples list the exception class raised by both interpreters.
 
 ---
 
@@ -26,7 +26,7 @@ Every Domus code block in this document is runnable as written via `python3 domu
 
 ---
 
-## 2. Core FP capabilities — verified features
+## 2. Core FP capabilities
 
 ### Capability matrix
 
@@ -306,9 +306,7 @@ Functional pipelines coexist in Domus with strong imperative primitives:
 
 ## 5. Closures and scoping — the most important semantic distinction
 
-Earlier versions of `LANGUAGE.md` and `README.md` claimed "true lexical closures" that could read and update enclosing variables after the outer function returned. **That was not true of the interpreter**, and the documentation has since been corrected to match verified behavior.
-
-The exact model has two execution mechanisms with different scope chains.
+Domus's block scoping follows two distinct execution mechanisms (`callcl` and `evb`) that use different scope chains. Understanding the difference between them explains both when nested named functions behave lexically and why closures do not survive escaping their defining scope.
 
 ### 5.1 Mechanism A — named variable lookup of a block (`callcl`)
 

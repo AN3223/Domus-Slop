@@ -1,6 +1,6 @@
 # Syntax and Expressivity in Domus
 
-> **Scope:** Analysis of how Domus's syntactic choices relate to its expressive power, compactness, and cognitive cost. Derived from our language analysis and cross-checked against `domus.py` and `domus_reference.py` at git commit `8f26ff4`.
+> **Scope:** Analysis of how Domus's syntactic choices relate to its expressive power, compactness, and cognitive cost. Examples and outputs verified against `domus.py` and `domus_reference.py` at git commit `8f26ff4`.
 > **Companion references:** Functional capabilities and exact scoping rules in [`Paradigm.md`](Paradigm.md); peer language comparison in [`PeerLanguages.md`](PeerLanguages.md); specification in [`../LANGUAGE.md`](../LANGUAGE.md).
 
 Domus code examples below are runnable via `python3 domus.py -e '<code>'` (and identical on `domus_reference.py`); `# ->` comments show verified outputs. Passages about design trade-offs and research directions are interpretive analysis rather than empirical claims about language performance.
@@ -280,14 +280,14 @@ In Domus, numbers are `\d+` (unsigned digits only) and negative literals are `_\
 - `5-3` lexes as `5`, `-`, `3` → subtraction (`5 3-` works identically).
 - `_5` lexes as one integer `-5`.
 
-We verified in `src/snake.dm` that `nd` becomes `-1` without writing `-1` in source:
+For example, in `src/snake.dm`, `nd` evaluates to `-1` without `-1` appearing in the source text:
 
 ```text
 "" :m "dsaw" m F m L ! - U
 # -> -1
 ```
 
-(`"" :m` sets empty move; `"dsaw" m F` finds index `0` since `""` is found at position 0; `m L !` computes `not len(m)` = `1`; `0 - 1` = `-1`.) Writing `-1` would lex `-` (subtraction) followed by `1`, which underflows an empty stack — a mistake the lead caught and verified during our own snippet testing.
+(`"" :m` sets an empty move string; `"dsaw" m F` returns `0` because the empty string matches at index `0`; `m L !` computes `not len(m)` = `1`; `0 - 1` = `-1`.) Writing `-1` literally in source would instead lex `-` (subtraction) followed by `1` — two tokens that underflow the stack when no operands are present.
 
 **Information-design lesson:** *Choose token alphabets around the adjacency patterns of the tokens they contain.* Separating high-frequency commands (`A–Z`, punctuation) from variable names (`[a-z]`) and numbers (`\d+`) turns large portions of the whitespace budget into optional formatting rather than mandatory delimiters.
 
@@ -297,7 +297,7 @@ In Domus's regex, `:[a-z]+` comes *before* `[a-z]+`, while bare `:` falls throug
 - `:w` is one token (`assign 'w'`, pops stack).
 - `: w` is **two** tokens: `:` (`dup`, duplicates top of stack!) followed by `w` (loads variable `w`).
 
-`src/snake.dm` exploits this compactly: `b p : w / +` uses `: w` (colon + space + `w`) as **dup `p`, load `w`** (computing `p + p // w`) — which is why our annotated `src/snake.dm` explicitly comments on that spacing.
+`src/snake.dm` exploits this compactly: `b p : w / +` uses `: w` (colon + space + `w`) as **dup `p`, load `w`** (computing `p + p // w`). Note that `:` in stack snippets and comments must therefore be written with a space before any variable name unless assignment is intended.
 
 ---
 
@@ -428,7 +428,7 @@ That separation (human source → verified minifier → compact executable text)
 
 ## 11. Design ideas worth exploring further (analytical proposals, not implemented)
 
-These are open ideas discussed during our analysis, recorded here so they survive beyond the conversation. **None are implemented in the repository.**
+The following are open design proposals for exploring Domus's syntax–expressivity trade-offs further. **None are implemented in the repository.**
 
 ### 11.1 Separate authoring notation from execution syntax
 

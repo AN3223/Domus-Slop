@@ -1,6 +1,6 @@
 # Project Audit, Verified Test Status, and Remaining Issues
 
-> **Purpose:** Record what we verified about the Domus codebase as it exists today, what has already been fixed in git, and which issues remain open — so findings do not get lost when earlier conversation context disappears.
+> **Purpose:** Record verified codebase facts, regression test results, resolved issues, and open issues for the Domus repository at the referenced git revisions.
 > **Analyzed revision:** git commit `8f26ff4` (`8f26ff4f138485e3185d2bd0be78a9d16e09cbb7`) on branch `main`.
 
 ---
@@ -16,7 +16,7 @@
 
 ## 2. Verified file sizes on disk (`wc -c`, commit `8f26ff4`)
 
-Measured directly with `wc -c` in `/home/user/domus_submission`:
+Byte counts on disk (`wc -c` from the repository root):
 
 | File | Exact bytes | Notes |
 |---|---:|---|
@@ -54,9 +54,9 @@ Notes on test coverage details:
 - `test_interpreter.py` now respects the `DOMUS_INTERP` environment variable. `run_all_tests.py` explicitly sets `DOMUS_INTERP` per step so application/minifier suites always run against `domus.py` by default.
 - `tests/test_life.py` prints `os.path.getsize(LIFE)` dynamically (it never hardcoded `255`, so the 253-byte update required no edit to `tests/test_life.py`).
 
-Additional checks performed after `8f26ff4`:
-- **All 32 fenced code blocks in `LANGUAGE.md`** were extracted and executed against **both** `domus.py` and `domus_reference.py` — all matched their documented `# ->` outputs or expected exception types (`KeyError`, `IndexError`, `TypeError`, `ZeroDivisionError`, `RecursionError`).
-- Snippets in `analysis/Paradigm.md` and `analysis/Expressivity.md` were verified against both interpreters before writing.
+Documentation example checks at `8f26ff4`:
+- **All 32 fenced code blocks in `LANGUAGE.md`** produce the documented `# ->` outputs or expected exception classes (`KeyError`, `IndexError`, `TypeError`, `ZeroDivisionError`, `RecursionError`) identically on `domus.py` and `domus_reference.py`.
+- The Domus snippets in `analysis/Paradigm.md` and `analysis/Expressivity.md` likewise produce identical outputs and exception classes on both interpreters.
 
 ---
 
@@ -82,7 +82,7 @@ Earlier audit findings that have **already been resolved** in commits `ae30c05`.
 
 ### 5.1 Still open (simple fixes that were not in scope of `8f26ff4`)
 
-These were identified during our analysis but **not** fixed yet (Sections 4 and 5 of our review plan were explicitly excluded from `8f26ff4`, and one doc nit remained).
+The following items remain open at commit `8f26ff4`. None requires changing the golfed interpreter unless noted, and some deliberately involve trade-offs against the 4,480-byte size budget.
 
 1. **Silent unmatched `}` syntax acceptance (`domus.py` and `domus_reference.py`).**
    - Reproduced directly:
@@ -90,13 +90,13 @@ These were identified during our analysis but **not** fixed yet (Sections 4 and 
      python3 domus.py -e '1U } 2U'
      ```
      Output: `1`, exit code `0` (the `}` causes `P` to return early, silently dropping `2U`).
-   - Cause: `P` returns `(C(o), p)` whenever it sees `}` without checking whether it is inside a nested block (`depth`/`top` flag missing); `ev` also ignores non-special `V('}')`? Actually `P` consumes `}` as terminator, so top-level `}` just ends parsing.
-   - Fix scope: touches parser (`P`/`parse` in both interpreters, adding a few bytes to golfed `domus.py` and breaking the 4,480-byte budget number unless golfed away). Deferred because we intentionally made **zero interpreter changes**.
+   - Cause: `P` returns `(C(o), p)` whenever it encounters `}`, regardless of whether it is inside a nested block, so a top-level `}` simply ends parsing and discards all remaining tokens.
+   - Fix scope: requires changing the parser (`P`/`parse` in both interpreters), which adds bytes to golfed `domus.py` and changes the 4,480-byte size figure unless compensated by golfing.
 
 2. **README sliding-window size mismatch (`4095` vs `4050`).**
    - `README.md` line 72 currently reads: `- 4095-byte sliding window, match lengths 4–19 ...`
    - `src/lz.dm` uses `i 4050 - 0 J` (`max(0, i - 4050)` search start) — a **4050-byte** lower search bound (maximum allowed match distance `i - q` is at most 4050, as also commented in `src/lz.dm`).
-   - One-line documentation fix in `README.md` (plus optional clarification that `4095` is not the exact bound enforced by `src/lz.dm`). Not changed in `8f26ff4` because `8f26ff4` focused on scoping and Life size and we only confirmed this text during `analysis/` writing.
+   - Fix scope: a one-line documentation edit in `README.md` (updating `4095` to `4050` to match `src/lz.dm`, and optionally clarifying the maximum match distance). Left unchanged in `8f26ff4`.
 
 3. **Incompressible random data expansion phrasing (`README.md` line ~78).**
    - README says incompressible random data "expands by at most ~0.4% (plus ≤1 byte for NUL escaping)".
