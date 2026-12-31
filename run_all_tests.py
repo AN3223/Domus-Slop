@@ -4,20 +4,25 @@ import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)
-env = dict(os.environ, DOMUS_INTERP=os.path.join(HERE, 'domus.py'))
+GOLFED = os.path.join(HERE, 'domus.py')
+REFERENCE = os.path.join(HERE, 'domus_reference.py')
 
+# Each step: (label, command, interpreter under test). The interpreter is passed
+# explicitly to every step so no stale DOMUS_INTERP value from the caller leaks in.
 steps = [
-    ('Interpreter unit + PTY tests', [sys.executable, 'test_interpreter.py']),
-    ('Minifier equivalence tests', [sys.executable, 'tests/test_minify.py']),
-    ('Conway Life differential + PTY tests', [sys.executable, 'tests/test_life.py', 'life.dm']),
-    ('Snake differential + PTY tests', [sys.executable, 'tests/test_snake.py', 'snake.dm']),
-    ('LZ77 compression round-trip tests', [sys.executable, 'tests/test_lz.py', 'lz.dm']),
+    ('Interpreter tests (golfed domus.py)', [sys.executable, 'test_interpreter.py'], GOLFED),
+    ('Interpreter tests (reference domus_reference.py)', [sys.executable, 'test_interpreter.py'], REFERENCE),
+    ('Minifier equivalence tests', [sys.executable, 'tests/test_minify.py'], GOLFED),
+    ('Conway Life differential + PTY tests', [sys.executable, 'tests/test_life.py', 'life.dm'], GOLFED),
+    ('Snake differential + PTY tests', [sys.executable, 'tests/test_snake.py', 'snake.dm'], GOLFED),
+    ('LZ77 compression round-trip tests', [sys.executable, 'tests/test_lz.py', 'lz.dm'], GOLFED),
 ]
 
 t0 = time.time()
-for name, cmd in steps:
+for name, cmd, interp in steps:
     print(f'=== {name} ===', flush=True)
     t = time.time()
+    env = dict(os.environ, DOMUS_INTERP=interp)
     r = subprocess.run(cmd, env=env, timeout=900)
     if r.returncode != 0:
         print(f'FAILED: {name} (exit {r.returncode})', file=sys.stderr)

@@ -3,7 +3,7 @@
 import os, pty, select, subprocess, sys, tempfile, time, termios, importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-INTERP = os.path.join(HERE, 'domus.py')
+INTERP = os.environ.get('DOMUS_INTERP', os.path.join(HERE, 'domus.py'))
 
 def run(src, *args, stdin=b''):
     with tempfile.NamedTemporaryFile('w', suffix='.dm', delete=False) as f:
@@ -87,6 +87,41 @@ CASES = [
     ('string_with_braces_and_hash', '"a{b}#c" L U', '6\n'),
     ('comments_ignored', '# :x 999 { unclosed\n1 # inline\n 2 + U', '3\n'),
     ('tilde_exec_block', '3 { 4 + } ~ U', '7\n'),
+
+    # --- Real scoping model: named local blocks, dynamic body execution, upward assignment ---
+    # Named local block called while its enclosing frame is active: sees the outer local.
+    ('named_local_block_active_frame', '{ 10 :y { y U } :inner inner } :outer outer', '10\n'),
+    # Called from a deeper nested function: the whole active chain (not a captured scope) is visible.
+    ('named_local_block_deeper_frame', '{ 10 :y { y U } :inner { inner } :mid mid } :outer outer', '10\n'),
+    # Nearest binding on the chain wins: an intermediate frame can shadow an outer local.
+    ('named_local_block_shadowed', '{ 10 :y { y U } :inner { 20 :y inner } :mid mid } :outer outer', '20\n'),
+    # Blocks retrieved from a collection are values; ~ executes them in the CURRENT chain.
+    ('tilde_inline_block_updates_var', '1 :x { 2 :x } ~ x U', '2\n'),
+    ('tilde_in_ternary_body_sees_local', '{ 7 :x 1 { x U } {} ? } :f f', '7\n'),
+    ('tilde_in_T_body_sees_local', '{ 10 :k [1 2] { k + } T U } :f f', '12\n'),
+    ('tilde_block_in_list_uses_local', '{ [ { x U } ] :blocks 7 :x blocks 0 . ~ } :f 99 :x f', '7\n'),
+    ('tilde_block_in_list_uses_global', '[ { x U } ] :blocks 99 :x blocks 0 . ~', '99\n'),
+    # Upward assignment: :w finds the existing global instead of creating a local.
+    ('upward_assign_updates_global', '20 :w { 99 :w } :f f w U', '99\n'),
+    ('upward_assign_through_two_frames', '{ 30 :z { 99 :z } :inner inner } :outer 1 :z outer z U', '99\n'),
+
+    # --- Functions as values / higher-order idioms ---
+    ('block_wrapper_for_named_fn', '{ 2 * } :dbl [1 2 3 4] { dbl } M U', '[2, 4, 6, 8]\n'),
+    ('list_block_retrieve_tilde', '10 [ {2*} {5+} ] 1 . ~ U', '15\n'),
+    ('dict_block_retrieve_tilde', 'N "k" { 3 * } P :d 7 d "k" . ~ U', '21\n'),
+    ('higher_order_apply', '{ ~ } :apply 21 { 2 * } apply U', '42\n'),
+    ('higher_order_map', '{ M } :maphof [1 2 3 4] { 10 + } maphof U', '[11, 12, 13, 14]\n'),
+    # Block passed on stack and run via M sees callee's active scope (callee local y=100).
+    ('stack_block_in_hof_M_uses_callee_scope', '{ 100 :y M } :app { [1 2 3] { y + } app } :caller caller U', '[101, 102, 103]\n'),
+
+    # --- Functional idioms: fold/filter/composition/lazy branch/recursion ---
+    ('fold_sum_list', '0 [1 2 3 4 5] { + } T U', '15\n'),
+    ('fold_product_list', '1 [1 2 3 4 5] { * } T U', '120\n'),
+    ('pure_filter_even', '[] [1 2 3 4 5 6] { :v v 2 % ! { [v] } { [] } ? + } T U', '[2, 4, 6]\n'),
+    ('function_composition', '{ 2 * } :f { 3 + } :g { f g } :comp 5 comp U', '13\n'),
+    ('lazy_branch_skips_divzero', '1 { 42 } { 1 0 / } ? U', '42\n'),
+    ('factorial_six', '{ :n n 1 > { n n 1 - f * } { 1 } ? } :f 6 f U', '720\n'),
+    ('mutual_recursion_even_odd', '{ :n n 0 = { 1 } { n 1 - odd } ? } :even { :n n 0 = { 0 } { n 1 - even } ? } :odd 10 even U', '1\n'),
 ]
 
 for item in CASES:
@@ -112,9 +147,56 @@ with tempfile.TemporaryDirectory() as td:
     assert rc == 0 and out == b'256\n255\n0\n', (out, err)
     assert open(p1, 'rb').read() == bytes(range(256))
 
-# Lexical chain isolation: f's temporary local `t` must be invisible to top-level helper `h` called by f:
-rc, out, err = run('{ t U } :h { 99 :t h } :f f')
-assert rc != 0 and b'KeyError' in err, (rc, out, err)
+# Negative scoping cases: blocks are NOT closures. A named block found in a global
+# variable is called with only the global scope on its chain, and ~ bodies execute in
+# the current chain -- so an escaped local block cannot see its defining frame's locals.
+NEGATIVE_CASES = [
+    # Existing lexical-chain-isolation case: global helper cannot see f's temporary local.
+    ('global_helper_sees_no_caller_local', '{ t U } :h { 99 :t h } :f f', b'KeyError'),
+    # (c) A top-level named function cannot see its caller's local variable.
+    ('global_fn_sees_no_caller_local', '{ y U } :f { 10 :y f } :app app', b'KeyError'),
+    # (d) Local block stored into a PRE-EXISTING global binding (index 0), called while
+    # the defining frame is still active: D[:1] excludes that frame.
+    ('escaped_block_global_slot_while_active', '0 :inner { 10 :y { y U } :inner inner } :outer outer', b"KeyError"),
+    # ... and called after the defining frame has returned.
+    ('escaped_block_global_slot_after_return', '0 :inner { 10 :y { y U } :inner } :outer outer inner', b"KeyError"),
+    # A block passed on the stack into a global higher-order function that runs M
+    # loses the caller's local: maphof runs with chain [global, maphof_local] and M
+    # executes the body via evb in that chain, where caller-local y is absent.
+    ('stack_block_in_global_M_loses_local', '{ M } :maphof { 10 :y [1 2 3] { y + } maphof U } :caller caller', b'KeyError'),
+    # A brand-new name created by : inside a function lives only in that call's frame.
+    ('new_local_invisible_at_global', '{ 5 :brandnew } :f f brandnew U', b'KeyError'),
+    # Same, one frame deeper: the local is scoped to the inner call.
+    ('new_nested_local_invisible_at_global', '{ { 5 :nestednew } :inner inner } :f f nestednew U', b'KeyError'),
+    # (g) Lookup of a block bound to a name auto-executes it: dbl is consumed as a
+    # unary function, leaving too few operands for M.
+    ('named_block_autocall_breaks_M', '{ 2 * } :dbl [1 2 3 4] dbl M U', b'IndexError'),
+]
+
+for name, src, exc in NEGATIVE_CASES:
+    rc, out, err = run(src)
+    assert rc != 0 and exc in err, (
+        f'FAIL {name}: rc={rc} out={out!r} expected {exc!r} on stderr\n{err.decode()[-800:]}')
+
+# Optional parity guard: when testing the reference interpreter, confirm the core
+# scoping snippets behave identically on the golfed interpreter (rc, stdout, and
+# exception type on stderr), without duplicating the whole suite.
+if os.path.basename(INTERP) != 'domus.py':
+    golfed = os.path.join(HERE, 'domus.py')
+    parity_snippets = [
+        src for label, src, _ in CASES
+        if 'block' in label or 'tilde' in label or 'assign' in label
+    ] + [src for _, src, _ in NEGATIVE_CASES]
+    for src in parity_snippets:
+        a = subprocess.run([sys.executable, golfed, '-e', src],
+                           capture_output=True, timeout=10)
+        b = subprocess.run([sys.executable, INTERP, '-e', src],
+                           capture_output=True, timeout=10)
+        exc_a = a.stderr.splitlines()[-1].split(b':')[0] if a.stderr else b''
+        exc_b = b.stderr.splitlines()[-1].split(b':')[0] if b.stderr else b''
+        assert (a.returncode, a.stdout, exc_a) == (b.returncode, b.stdout, exc_b), (
+            f'parity FAIL for {src!r}: golfed={(a.returncode, a.stdout, exc_a)!r} '
+            f'reference={(b.returncode, b.stdout, exc_b)!r}')
 
 # PTY interactive test: cbreak mode set on startup and restored on exit, non-blocking key(), arrow mapping
 def pty_test():
@@ -151,4 +233,6 @@ def pty_test():
     assert text == '119', f'expected 119 (ord of w from up arrow, no key echo), got {text!r}'
 
 pty_test()
-print(f'ALL INTERPRETER TESTS PASSED ({len(CASES)} core cases + lexical closure + binary I/O + PTY termios/arrows)')
+print(f'ALL INTERPRETER TESTS PASSED ({len(CASES)} core cases + scoping/dynamic-block semantics + '
+      f'functional idioms + binary I/O + PTY termios/arrows) '
+      f'[interpreter: {os.path.basename(INTERP)}]')
